@@ -25,7 +25,7 @@ index 0d28237..ab10c34 100644
          transcriptionGeneration = id
          let boundPID = targetPID
 diff --git a/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift b/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
-index 92029cf..7d09f5b 100644
+index 92029cf..c2b6815 100644
 --- a/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
 +++ b/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
 @@ -183,6 +183,16 @@ struct GeneralSettingsView: View {
@@ -33,8 +33,8 @@ index 92029cf..7d09f5b 100644
                  }
                  Divider()
 +                SettingRow(
-+                    title: preferencesStore.label("Recording overlay", zh: "录音浮窗"),
-+                    subtitle: preferencesStore.label("Show the recording and transcription panel; errors and system microphone indicators remain visible.", zh: "关闭后后台录音识别并直接输入，错误提示与系统麦克风指示仍保留。")
++                    title: preferencesStore.label("Recording overlay", "录音浮窗"),
++                    subtitle: preferencesStore.label("Show the recording and transcription panel; errors and system microphone indicators remain visible.", "关闭后后台录音识别并直接输入，错误提示与系统麦克风指示仍保留。")
 +                ) {
 +                    Toggle("", isOn: $preferencesStore.preferences.showRecordingOverlay)
 +                        .labelsHidden()
