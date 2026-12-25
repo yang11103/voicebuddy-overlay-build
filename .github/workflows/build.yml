@@ -1,0 +1,61 @@
+name: Build Voice Buddy overlay toggle
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: voicebuddy-overlay-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get pinned upstream and apply patch
+        run: |
+          git clone --depth 1 --branch v1.10.0 https://github.com/zfdang/voice-buddy.git upstream
+          cd upstream
+          test "$(git rev-parse HEAD)" = 23fe7af81d19bbcbfab6699e174abb0fe955308e
+          git apply --check ../recording-overlay.patch
+          git apply ../recording-overlay.patch
+          git diff --check
+          git diff --stat
+      - name: Select Xcode toolchain
+        run: |
+          for c in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app /Applications/Xcode_26.0.1.app /Applications/Xcode.app; do
+            if [ -d "$c/Contents/Developer" ]; then
+              sudo xcode-select -s "$c/Contents/Developer"
+              echo "DEVELOPER_DIR=$c/Contents/Developer" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          xcodebuild -version
+          swift --version
+          test "$(uname -m)" = arm64
+      - name: Build and test preference migration
+        working-directory: upstream
+        run: |
+          swift test -c release -j 2 --filter 'PipelineTests/testRecordingOverlayPreference'
+      - name: Build signed local-use bundle
+        working-directory: upstream
+        run: |
+          scripts/build-app.sh release -v 1.10.0 -s - --allow-adhoc
+          test -d 'dist/Voice Buddy.app'
+          codesign --verify --deep --strict 'dist/Voice Buddy.app'
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' 'dist/Voice Buddy.app/Contents/Info.plist'
+          file 'dist/Voice Buddy.app/Contents/MacOS/VoiceBuddy'
+          mkdir -p "$RUNNER_TEMP/voicebuddy-output"
+          ditto -c -k --sequesterRsrc --keepParent 'dist/Voice Buddy.app' "$RUNNER_TEMP/voicebuddy-output/VoiceBuddy-overlay.zip"
+          cd "$RUNNER_TEMP/voicebuddy-output"
+          shasum -a 256 VoiceBuddy-overlay.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VoiceBuddy-overlay
+          path: ${{ runner.temp }}/voicebuddy-output/
+          retention-days: 1
+          if-no-files-found: error

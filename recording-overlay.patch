@@ -1,0 +1,92 @@
+diff --git a/Sources/VoiceBuddyApp/DictationSessionCoordinator.swift b/Sources/VoiceBuddyApp/DictationSessionCoordinator.swift
+index 0d28237..ab10c34 100644
+--- a/Sources/VoiceBuddyApp/DictationSessionCoordinator.swift
++++ b/Sources/VoiceBuddyApp/DictationSessionCoordinator.swift
+@@ -292,7 +292,9 @@ final class DictationSessionCoordinator {
+             }
+             hud.status = preferencesStore.t("Listening…")
+             startLiveStreaming()
+-            overlay.show(hud: hud, preferencesStore: preferencesStore, screenPoint: targetWindowCenter() ?? targetInsertionPoint() ?? NSEvent.mouseLocation)
++            if prefs.showRecordingOverlay {
++                overlay.show(hud: hud, preferencesStore: preferencesStore, screenPoint: targetWindowCenter() ?? targetInsertionPoint() ?? NSEvent.mouseLocation)
++            }
+             if prefs.sounds { NSSound(named: "Tink")?.play() }
+             meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                 Task { @MainActor in self?.hud.level = self?.recorder.currentLevel ?? 0 }
+@@ -476,7 +478,9 @@ final class DictationSessionCoordinator {
+             return
+         }
+         hud.status = preferencesStore.t("Transcribing…")
+-        overlay.show(hud: hud, preferencesStore: preferencesStore)
++        if preferencesStore.preferences.showRecordingOverlay {
++            overlay.show(hud: hud, preferencesStore: preferencesStore)
++        }
+         let id = UUID()
+         transcriptionGeneration = id
+         let boundPID = targetPID
+diff --git a/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift b/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
+index 92029cf..7d09f5b 100644
+--- a/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
++++ b/Sources/VoiceBuddyApp/Views/GeneralSettingsView.swift
+@@ -183,6 +183,16 @@ struct GeneralSettingsView: View {
+                         .toggleStyle(.switch)
+                 }
+                 Divider()
++                SettingRow(
++                    title: preferencesStore.label("Recording overlay", zh: "录音浮窗"),
++                    subtitle: preferencesStore.label("Show the recording and transcription panel; errors and system microphone indicators remain visible.", zh: "关闭后后台录音识别并直接输入，错误提示与系统麦克风指示仍保留。")
++                ) {
++                    Toggle("", isOn: $preferencesStore.preferences.showRecordingOverlay)
++                        .labelsHidden()
++                        .toggleStyle(.switch)
++                        .disabled(hud.recording || isBusy)
++                }
++                Divider()
+                 SettingRow(
+                     title: t("Sound Feedback"),
+                     subtitle: t("Play subtle sounds when dictation begins and finishes")
+diff --git a/Sources/VoiceBuddyCore/VoiceBuddyCore.swift b/Sources/VoiceBuddyCore/VoiceBuddyCore.swift
+index cf7d1d1..8112294 100644
+--- a/Sources/VoiceBuddyCore/VoiceBuddyCore.swift
++++ b/Sources/VoiceBuddyCore/VoiceBuddyCore.swift
+@@ -183,6 +183,8 @@ public struct Preferences: Codable, Equatable {
+     public var holdToTalk: Bool? = nil // nil preserves older settings and defaults to hold
+     public var useFnKey = false
+     public var sounds = true
++    /// Show the floating recording/transcription panel; microphone indicators and errors remain visible.
++    public var showRecordingOverlay = true
+     public var autoInsert = true
+     public var pauseMediaDuringRecording = true
+     public var shortcutKeyCode: UInt32 = 49
+@@ -212,6 +214,7 @@ public struct Preferences: Codable, Equatable {
+         holdToTalk = try container.decodeIfPresent(Bool.self, forKey: .holdToTalk)
+         useFnKey = try container.decodeIfPresent(Bool.self, forKey: .useFnKey) ?? false
+         sounds = try container.decodeIfPresent(Bool.self, forKey: .sounds) ?? true
++        showRecordingOverlay = try container.decodeIfPresent(Bool.self, forKey: .showRecordingOverlay) ?? true
+         autoInsert = try container.decodeIfPresent(Bool.self, forKey: .autoInsert) ?? true
+         pauseMediaDuringRecording = try container.decodeIfPresent(Bool.self, forKey: .pauseMediaDuringRecording) ?? true
+         shortcutKeyCode = try container.decodeIfPresent(UInt32.self, forKey: .shortcutKeyCode) ?? 49
+diff --git a/Tests/VoiceBuddyCoreTests/PipelineTests.swift b/Tests/VoiceBuddyCoreTests/PipelineTests.swift
+index 4f9558c..224c176 100644
+--- a/Tests/VoiceBuddyCoreTests/PipelineTests.swift
++++ b/Tests/VoiceBuddyCoreTests/PipelineTests.swift
+@@ -324,3 +324,19 @@ extension PipelineTests {
+         )
+     }
+ }
++
++// Compatibility and persistence of the optional recording-overlay preference.
++extension PipelineTests {
++    func testRecordingOverlayPreferenceDefaultsForOldConfig() throws {
++        let prefs = try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
++        XCTAssertTrue(prefs.showRecordingOverlay)
++    }
++    func testRecordingOverlayPreferenceRoundTripsHidden() throws {
++        var prefs = Preferences()
++        prefs.showRecordingOverlay = false
++        let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
++        XCTAssertFalse(restored.showRecordingOverlay)
++        XCTAssertTrue(restored.autoInsert)
++        XCTAssertTrue(restored.sounds)
++    }
++}
